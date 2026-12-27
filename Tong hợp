@@ -225,14 +225,16 @@ local function protectGui(gui)
 		local ok = pcall(function() gui.Parent = CoreGui end)
 		if ok then
 			for _, c in ipairs(CoreGui:GetChildren()) do
-				if c.Name == "pmtglassdynamic" and c ~= gui then c:Destroy() end
+				if (c.Name == "pmtglassdynamic" or c.Name == "ChillStoreHub_UI") and c ~= gui then c:Destroy() end
 			end
 			return
 		end
 		parent = LocalPlayer:WaitForChild("PlayerGui")
 	end
-	local old = parent:FindFirstChild("pmtglassdynamic")
-	if old then old:Destroy() end
+	for _, oldName in ipairs({ "pmtglassdynamic", "ChillStoreHub_UI" }) do
+		local old = parent:FindFirstChild(oldName)
+		if old and old ~= gui then old:Destroy() end
+	end
 	gui.Parent = parent
 end
 
@@ -240,7 +242,7 @@ function PMT:Notify(cfg)
 	cfg = cfg or {}
 	local holder = PMT._notifyHolder
 	if not holder then return end
-	local title = tostring(cfg.Title or "pmtglassdynamic")
+	local title = tostring(cfg.Title or "Chill Store")
 	local content = tostring(cfg.Content or "")
 	local duration = cfg.Duration or 4
 	local accent = cfg.Color or Theme.Accent
@@ -317,23 +319,27 @@ end
 
 function PMT:CreateWindow(cfg)
 	cfg = cfg or {}
-	local winName = cfg.Name or "pmtglassdynamic"
+	local winName = cfg.Name or "Chill Store"
+	local logoText = tostring(cfg.LogoText or "Chill Store")
+	local directPanel = (cfg.DirectPanel ~= false)
 	Theme.Accent = cfg.Accent or Theme.Accent
 	local toggleKey = cfg.ToggleKey or Enum.KeyCode.RightShift
 	local dotIcon = cfg.DotIcon
 
 	local vp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
-	local panelW = math.min(cfg.Width or 380, vp.X - 24)
-	local panelH = math.min(cfg.Height or 310, vp.Y - 120)
+	local panelW = math.max(280, math.min(cfg.Width or 380, vp.X - 24))
+	local panelH = math.max(240, math.min(cfg.Height or 360, vp.Y - 90))
 
 	local PILL_H = 54
 	local DOT_S = 44
+	local DOT_H = dotIcon and DOT_S or 38
+	local DOT_W = dotIcon and DOT_S or math.max(102, math.ceil(textWidth(logoText, 13, Theme.FontBold) + 28))
 	local SIZES = { 46, 36, 28 }
 	local OFFS = { 0, 42, 76 }
 	local STEP = 40
 
 	local gui = create("ScreenGui", {
-		Name = "pmtglassdynamic",
+		Name = "ChillStoreHub_UI",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -361,7 +367,7 @@ function PMT:CreateWindow(cfg)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(DOT_S, DOT_S),
+		Size = UDim2.fromOffset(DOT_W, DOT_H),
 		Parent = gui,
 	})
 	local uiScale = create("UIScale", { Scale = 1, Parent = root })
@@ -376,9 +382,9 @@ function PMT:CreateWindow(cfg)
 		ZIndex = 2,
 		Parent = root,
 	})
-	local islandCorner = corner(island, DOT_S / 2)
+	local islandCorner = corner(island, DOT_H / 2)
 	local islandStroke = glassStroke(island, 0.42, 1)
-	local sheen = glassSheen(island, DOT_S / 2, 0.88)
+	local sheen = glassSheen(island, DOT_H / 2, 0.88)
 	local sheenCorner = sheen:FindFirstChildOfClass("UICorner")
 
 	local function setRadius(r)
@@ -427,7 +433,7 @@ function PMT:CreateWindow(cfg)
 	else
 		local dl = create("TextLabel", {
 			BackgroundTransparency = 1,
-			Text = "PMT",
+			Text = logoText,
 			Font = Theme.FontBold,
 			TextSize = 13,
 			TextColor3 = Theme.White,
@@ -526,6 +532,7 @@ function PMT:CreateWindow(cfg)
 		Size = UDim2.fromOffset(34, 34),
 		Position = UDim2.fromOffset(12, 10),
 		AutoButtonColor = false,
+		Visible = not directPanel,
 		ZIndex = 3,
 		Parent = header,
 	})
@@ -540,8 +547,8 @@ function PMT:CreateWindow(cfg)
 		TextSize = 15,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(58, 0),
-		Size = UDim2.new(1, -120, 1, 0),
+		Position = UDim2.fromOffset(directPanel and 18 or 58, 0),
+		Size = UDim2.new(1, directPanel and -72 or -120, 1, 0),
 		ZIndex = 2,
 		Parent = header,
 	})
@@ -657,9 +664,9 @@ function PMT:CreateWindow(cfg)
 		islandStroke.Enabled = dotIcon == nil
 		sheen.Visible = dotIcon == nil
 		island.BackgroundTransparency = dotIcon and 1 or 0.26
-		setRadius(DOT_S / 2)
+		setRadius(DOT_H / 2)
 		dotHolder.Visible = true
-		tween(root, 0.4, { Size = UDim2.fromOffset(DOT_S, DOT_S) }, Enum.EasingStyle.Back)
+		tween(root, 0.4, { Size = UDim2.fromOffset(DOT_W, DOT_H) }, Enum.EasingStyle.Back)
 	end
 
 	local function setPill()
@@ -687,33 +694,38 @@ function PMT:CreateWindow(cfg)
 	end
 
 	local function openPanel(tab)
+		if not tab then return end
 		state = "panel"
+		dotHolder.Visible = false
+		tabsHolder.Visible = false
 		nameText.Visible = false
 		deleteZone.Visible = false
-		headerTitle.Text = tab.Name
+		islandStroke.Enabled = true
+		sheen.Visible = true
+		island.BackgroundTransparency = 0.26
+		headerTitle.Text = directPanel and winName or tab.Name
 		for _, t in ipairs(Window.Tabs) do
 			t._stroke.Enabled = false
 			tween(t._btn, 0.18, { Size = UDim2.fromOffset(0, 0) })
 		end
 		for _, g in pairs(ghosts) do g.Visible = false end
 		setRadius(22)
-		tween(root, 0.5, { Size = UDim2.fromOffset(panelW, panelH) }, Enum.EasingStyle.Back)
-		task.delay(0.14, function()
+		tween(root, 0.45, { Size = UDim2.fromOffset(panelW, panelH) }, Enum.EasingStyle.Back)
+		task.delay(0.12, function()
 			if state ~= "panel" then return end
-			tabsHolder.Visible = false
 			for _, t in ipairs(Window.Tabs) do
 				t._page.Visible = (t == tab)
 			end
 			panelGroup.Visible = true
 			panelGroup.GroupTransparency = 1
-			tween(panelGroup, 0.3, { GroupTransparency = 0 })
+			tween(panelGroup, 0.26, { GroupTransparency = 0 })
 			sweepShine()
 		end)
 	end
 
 	local function closePanel()
 		tween(panelGroup, 0.13, { GroupTransparency = 1 })
-		task.delay(0.12, setPill)
+		task.delay(0.12, directPanel and setDot or setPill)
 	end
 
 	local function collapseToDot()
@@ -997,7 +1009,11 @@ function PMT:CreateWindow(cfg)
 			end
 			if wasMode then return end
 			if state == "dot" then
-				setPill()
+				if directPanel and Window.Tabs[1] then
+					openPanel(Window.Tabs[1])
+				else
+					setPill()
+				end
 			elseif state == "pill" then
 				if tappedTab and Window.Tabs[tappedTab] then
 					if tappedTab == centerIdx then
@@ -2115,7 +2131,13 @@ function PMT:CreateWindow(cfg)
 		gui:Destroy()
 	end
 	function Window:SetVisible(v) gui.Enabled = v end
-	function Window:Open() setPill() end
+	function Window:Open()
+		if directPanel and Window.Tabs[1] then
+			openPanel(Window.Tabs[1])
+		else
+			setPill()
+		end
+	end
 	function Window:Minimize() setDot() end
 	function Window:Notify(n) PMT:Notify(n) end
 	function Window:SetGlass(pct)
@@ -2126,15 +2148,17 @@ function PMT:CreateWindow(cfg)
 	end
 
 	setDot()
-	task.delay(0.65, function()
-		if state == "dot" then setPill() end
-	end)
+	if not directPanel then
+		task.delay(0.65, function()
+			if state == "dot" then setPill() end
+		end)
+	end
 
-	task.delay(0.85, function()
+	task.delay(0.6, function()
 		PMT:Notify({
 			Title = winName,
-			Content = "Ui by pmt",
-			Duration = 5,
+			Content = "Bấm vào logo " .. logoText .. " để mở danh sách script",
+			Duration = 4,
 		})
 	end)
 
@@ -2142,15 +2166,16 @@ function PMT:CreateWindow(cfg)
 end
 
 -- ==========================================
--- CHILL STORE - SCRIPT TỔNG HỢP (PMT GLASS UI)
+-- CHILL STORE - SCRIPT TỔNG HỢP
 -- ==========================================
 if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 	local HubConfig = {
-		HubTitle = "Chill Store Hub",
-		AutoHideOnRun = false, -- Tự thu nhỏ về nút tròn sau khi bật script
-		DotIcon = nil, -- Có thể thay bằng "rbxassetid://93449356170127" nếu muốn ảnh icon
+		HubTitle = "Chill Store",
+		LogoText = "Chill Store",
+		AutoHideOnRun = false, -- Tự thu nhỏ về logo sau khi bật script
+		DotIcon = nil, -- Để nil để hiện chữ "Chill Store", hoặc dán "rbxassetid://..." nếu muốn dùng ảnh
 
-		-- Cấu hình nhanh (có thể chỉnh trực tiếp trong giao diện UI)
+		-- Cấu hình nhanh (chỉnh trực tiếp trong giao diện bên dưới danh sách script)
 		RealKidKey = "",
 		RealKidMainAcc = { "" },
 		RealKidHelpAcc = { "", "" },
@@ -2186,11 +2211,13 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 
 	local Window = PMT:CreateWindow({
 		Name = HubConfig.HubTitle,
+		LogoText = HubConfig.LogoText,
+		DirectPanel = true, -- Bấm logo mở thẳng danh sách tên script, không qua thanh chữ cái
 		Accent = Color3.fromRGB(130, 185, 255),
 		ToggleKey = Enum.KeyCode.RightShift,
 		DotIcon = HubConfig.DotIcon,
 		Width = 380,
-		Height = 330,
+		Height = 360,
 	})
 
 	local function runScript(name, url, preRun)
@@ -2238,11 +2265,12 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 	end
 
 	-- ==========================================
-	-- TAB 1: HUB TỔNG HỢP
+	-- DANH SÁCH SCRIPT HIỂN THỊ TRỰC TIẾP KHI BẤM LOGO
 	-- ==========================================
-	local HubTab = Window:CreateTab({ Name = "Hub", Icon = "H" })
-	HubTab:CreateSection("Chill Store")
-	HubTab:CreateButton({
+	local Main = Window:CreateTab({ Name = "Chill Store" })
+
+	Main:CreateSection("Chill Store")
+	Main:CreateButton({
 		Name = "Chill Store",
 		Callback = function()
 			runScript(
@@ -2252,8 +2280,8 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 		end,
 	})
 
-	HubTab:CreateSection("Blox Fruits Hubs")
-	HubTab:CreateButton({
+	Main:CreateSection("Blox Fruits Hubs")
+	Main:CreateButton({
 		Name = "Cafe Hub",
 		Callback = function()
 			runScript(
@@ -2262,7 +2290,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	HubTab:CreateButton({
+	Main:CreateButton({
 		Name = "Night Hub",
 		Callback = function()
 			runScript(
@@ -2271,7 +2299,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	HubTab:CreateButton({
+	Main:CreateButton({
 		Name = "Vinh-Yeager (V2)",
 		Callback = function()
 			runScript(
@@ -2281,12 +2309,8 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 		end,
 	})
 
-	-- ==========================================
-	-- TAB 2: KAITUN
-	-- ==========================================
-	local KaitunTab = Window:CreateTab({ Name = "Kaitun", Icon = "K" })
-	KaitunTab:CreateSection("Kaitun Blox Fruits")
-	KaitunTab:CreateButton({
+	Main:CreateSection("Kaitun")
+	Main:CreateButton({
 		Name = "KS Hub (Kaitun)",
 		Callback = function()
 			runScript(
@@ -2330,7 +2354,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	KaitunTab:CreateButton({
+	Main:CreateButton({
 		Name = "Dynex Hub (Kaitun)",
 		Callback = function()
 			runScript(
@@ -2339,7 +2363,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	KaitunTab:CreateButton({
+	Main:CreateButton({
 		Name = "Teddy Hub (Kaitun BF)",
 		Callback = function()
 			runScript(
@@ -2348,7 +2372,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	KaitunTab:CreateButton({
+	Main:CreateButton({
 		Name = "Mos Hub (Kaitun)",
 		Callback = function()
 			runScript(
@@ -2357,34 +2381,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-
-	KaitunTab:CreateSection("Kaitun Dungeon")
-	KaitunTab:CreateTextbox({
-		Name = "Dungeon Owner",
-		Placeholder = "Tên acc chính...",
-		Flag = "dungeon_owner",
-		Callback = function(text)
-			HubConfig.DungeonOwner = text ~= "" and text or " "
-		end,
-	})
-	KaitunTab:CreateTextbox({
-		Name = "Dungeon Helper",
-		Placeholder = "acc1, acc2...",
-		Flag = "dungeon_helper",
-		Callback = function(text)
-			HubConfig.DungeonHelpers = parseList(text, { " " })
-		end,
-	})
-	KaitunTab:CreateDropdown({
-		Name = "Dungeon Mode",
-		Options = { "Easy", "Hard", "Challenge" },
-		Default = HubConfig.DungeonMode,
-		Flag = "dungeon_mode",
-		Callback = function(v)
-			HubConfig.DungeonMode = v
-		end,
-	})
-	KaitunTab:CreateButton({
+	Main:CreateButton({
 		Name = "Trash Hub Kaitun Dungeon",
 		Callback = function()
 			runScript(
@@ -2410,21 +2407,8 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 		end,
 	})
 
-	-- ==========================================
-	-- TAB 3: PVP & HOP BOSS
-	-- ==========================================
-	local PvpTab = Window:CreateTab({ Name = "PvP / Hop", Icon = "P" })
-	PvpTab:CreateSection("Auto Bounty & PvP")
-	PvpTab:CreateDropdown({
-		Name = "Bounty Team",
-		Options = { "Pirates", "Marines" },
-		Default = HubConfig.BountyTeam,
-		Flag = "bounty_team",
-		Callback = function(v)
-			HubConfig.BountyTeam = v
-		end,
-	})
-	PvpTab:CreateButton({
+	Main:CreateSection("PvP & Hop Boss")
+	Main:CreateButton({
 		Name = "Night Hub Auto Bounty",
 		Callback = function()
 			runScript(
@@ -2482,7 +2466,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	PvpTab:CreateButton({
+	Main:CreateButton({
 		Name = "Maru Hub Premium PVP",
 		Callback = function()
 			runScript(
@@ -2491,9 +2475,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-
-	PvpTab:CreateSection("Hop Boss")
-	PvpTab:CreateButton({
+	Main:CreateButton({
 		Name = "Teddy Hub (Hop Boss)",
 		Callback = function()
 			runScript(
@@ -2503,42 +2485,8 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 		end,
 	})
 
-	-- ==========================================
-	-- TAB 4: REALKID
-	-- ==========================================
-	local RealKidTab = Window:CreateTab({ Name = "RealKid", Icon = "R" })
-	RealKidTab:CreateSection("Key & Tài Khoản V4")
-	RealKidTab:CreateTextbox({
-		Name = "RealKid Key",
-		Default = HubConfig.RealKidKey,
-		Placeholder = "Dán Key RealKid...",
-		Flag = "realkid_key",
-		Callback = function(text)
-			HubConfig.RealKidKey = text
-			if text ~= "" then
-				PMT:Notify({ Title = "RealKid Key", Content = "Đã lưu Key!", Duration = 2, Color = Theme.Green })
-			end
-		end,
-	})
-	RealKidTab:CreateTextbox({
-		Name = "Acc Chính (V4)",
-		Placeholder = "acc1, acc2...",
-		Flag = "realkid_main_acc",
-		Callback = function(text)
-			HubConfig.RealKidMainAcc = parseList(text, { "" })
-		end,
-	})
-	RealKidTab:CreateTextbox({
-		Name = "Acc Phụ (V4)",
-		Placeholder = "help1, help2...",
-		Flag = "realkid_help_acc",
-		Callback = function(text)
-			HubConfig.RealKidHelpAcc = parseList(text, { "", "" })
-		end,
-	})
-
-	RealKidTab:CreateSection("RealKid Scripts")
-	RealKidTab:CreateButton({
+	Main:CreateSection("RealKid")
+	Main:CreateButton({
 		Name = "Kaitun V4 RealKid",
 		Callback = function()
 			runScript(
@@ -2576,7 +2524,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	RealKidTab:CreateButton({
+	Main:CreateButton({
 		Name = "Kaitun Levi RealKid",
 		Callback = function()
 			runScript(
@@ -2588,7 +2536,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			)
 		end,
 	})
-	RealKidTab:CreateButton({
+	Main:CreateButton({
 		Name = "Hop SV RealKid",
 		Callback = function()
 			runScript(
@@ -2602,11 +2550,77 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 	})
 
 	-- ==========================================
-	-- TAB 5: SETTINGS
+	-- CẤU HÌNH NHANH (CUỘN XUỐNG DƯỚI)
 	-- ==========================================
-	local SettingsTab = Window:CreateTab({ Name = "Settings", Icon = "S" })
-	SettingsTab:CreateSection("Giao Diện Glass")
-	SettingsTab:CreateToggle({
+	Main:CreateSection("Cấu Hình RealKid / Dungeon / Bounty")
+	Main:CreateTextbox({
+		Name = "RealKid Key",
+		Default = HubConfig.RealKidKey,
+		Placeholder = "Dán Key RealKid...",
+		Flag = "realkid_key",
+		Callback = function(text)
+			HubConfig.RealKidKey = text
+			if text ~= "" then
+				PMT:Notify({ Title = "RealKid Key", Content = "Đã lưu Key!", Duration = 2, Color = Theme.Green })
+			end
+		end,
+	})
+	Main:CreateTextbox({
+		Name = "Acc Chính (V4)",
+		Placeholder = "acc1, acc2...",
+		Flag = "realkid_main_acc",
+		Callback = function(text)
+			HubConfig.RealKidMainAcc = parseList(text, { "" })
+		end,
+	})
+	Main:CreateTextbox({
+		Name = "Acc Phụ (V4)",
+		Placeholder = "help1, help2...",
+		Flag = "realkid_help_acc",
+		Callback = function(text)
+			HubConfig.RealKidHelpAcc = parseList(text, { "", "" })
+		end,
+	})
+	Main:CreateTextbox({
+		Name = "Dungeon Owner",
+		Placeholder = "Tên acc chính...",
+		Flag = "dungeon_owner",
+		Callback = function(text)
+			HubConfig.DungeonOwner = text ~= "" and text or " "
+		end,
+	})
+	Main:CreateTextbox({
+		Name = "Dungeon Helper",
+		Placeholder = "acc1, acc2...",
+		Flag = "dungeon_helper",
+		Callback = function(text)
+			HubConfig.DungeonHelpers = parseList(text, { " " })
+		end,
+	})
+	Main:CreateDropdown({
+		Name = "Dungeon Mode",
+		Options = { "Easy", "Hard", "Challenge" },
+		Default = HubConfig.DungeonMode,
+		Flag = "dungeon_mode",
+		Callback = function(v)
+			HubConfig.DungeonMode = v
+		end,
+	})
+	Main:CreateDropdown({
+		Name = "Bounty Team",
+		Options = { "Pirates", "Marines" },
+		Default = HubConfig.BountyTeam,
+		Flag = "bounty_team",
+		Callback = function(v)
+			HubConfig.BountyTeam = v
+		end,
+	})
+
+	-- ==========================================
+	-- CÀI ĐẶT GIAO DIỆN
+	-- ==========================================
+	Main:CreateSection("Cài Đặt Giao Diện")
+	Main:CreateToggle({
 		Name = "Tự ẩn khi bật script",
 		Default = HubConfig.AutoHideOnRun,
 		Flag = "auto_hide_on_run",
@@ -2614,7 +2628,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			HubConfig.AutoHideOnRun = v
 		end,
 	})
-	SettingsTab:CreateSlider({
+	Main:CreateSlider({
 		Name = "Glass Opacity",
 		Min = 0,
 		Max = 70,
@@ -2623,7 +2637,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			Window:SetGlass(v)
 		end,
 	})
-	SettingsTab:CreateSlider({
+	Main:CreateSlider({
 		Name = "UI Scale",
 		Min = 80,
 		Max = 120,
@@ -2632,13 +2646,7 @@ if not (typeof(getgenv) == "function" and getgenv().pmtglass_module) then
 			Window:SetScale(v)
 		end,
 	})
-
-	SettingsTab:CreateSection("Điều Khiển")
-	SettingsTab:CreateParagraph({
-		Title = "Thao tác nhanh",
-		Content = "1 ngón vuốt ngang: đổi tab\nBấm tab ở giữa: mở menu\nRightShift: ẩn/hiện UI\nX hoặc chụm 2 ngón: thu về nút tròn",
-	})
-	SettingsTab:CreateButton({
+	Main:CreateButton({
 		Name = "Destroy UI",
 		Callback = function()
 			Window:Destroy()
